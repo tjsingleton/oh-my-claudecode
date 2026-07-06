@@ -116,3 +116,12 @@ Multi-repo: drop a `.omc-workspace` marker at a non-git parent dir to anchor `.o
 Say "setup omc" or run `/oh-my-claudecode:omc-setup`.
 
 <!-- OMC:END -->
+
+## Contributing to this repo
+
+This section lives outside the `OMC:START`/`OMC:END` block above, so it survives `omc setup` re-runs in this checkout (that block is regenerated from `docs/CLAUDE.md`, the generic template shipped to every OMC install — contributor-specific guidance doesn't belong there).
+
+- **Branch base:** branch new work from `upstream/dev`, not `main`. `main` is release-only; CI's `pr-check.yml` hard-fails any PR whose base isn't `dev`/`main`/`release/*`/`hotfix/*`.
+- **PR description format:** no `.github/pull_request_template.md` exists. Real merged PRs use free-form `## Problem` / `## Change` / `## Testing` sections — follow that convention, not a generic template.
+- **Before committing:** `npm run build` modifies tracked `bridge/*.cjs` (and some tracked `dist/*` files). Run `git restore dist/ bridge/` before committing unless the build output itself is the intended change.
+- **Test/lint gotchas:** see `CONTRIBUTING.md`'s Troubleshooting section for the `OMC_STATE_DIR` test-isolation issue and the shell-command-rewrite lint gotcha.

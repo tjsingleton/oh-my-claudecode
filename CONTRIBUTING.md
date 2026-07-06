@@ -415,6 +415,26 @@ npm ci
 npm run test:run
 ```
 
+### Hundreds of tests fail with wiki/storage path mismatches
+
+If you have `OMC_STATE_DIR` set in your shell (e.g. for cross-worktree OMC state persistence — see the main README), unset it before running the test suite:
+
+```bash
+env -u OMC_STATE_DIR npm run test:run
+```
+
+Some tests (e.g. `src/hooks/wiki/__tests__/storage.test.ts`) don't isolate from this env var, so a global `OMC_STATE_DIR` redirects them into your real `~/.claude/omc` instead of an isolated tempdir, producing spurious failures unrelated to your change.
+
+### `npm run lint` or `npm test` results look wrong or inflated
+
+If your shell rewrites commands (e.g. a hook that intercepts `npm run lint`/`npm test` and substitutes a different invocation), verify a suspicious result by calling the binary directly, bypassing any shell rewrite:
+
+```bash
+./node_modules/.bin/eslint src
+```
+
+A shell-level rewrite can silently broaden the lint target — for example scanning generated `bridge/*.cjs` bundles — and report thousands of errors that don't reflect this repo's actual `eslint src` target.
+
 ### Plugin still showing old version
 
 The plugin cache may need a refresh:
