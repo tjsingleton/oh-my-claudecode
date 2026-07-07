@@ -130,40 +130,77 @@ describe('session-start.mjs — plugin cache version mismatch (dirname vs embedd
 
   it('symlinked legacy dir is still excluded (no regression to existing dedup behavior)', () => {
     createFakeVersionDir('4.15.2', '4.15.2');
-    // Simulate the cache-cleanup pass having already replaced an old 4.15.1
-    // dir with a symlink to 4.15.2.
-    symlinkSync('4.15.2', join(fakeCacheBase, '4.15.1'));
-    writeUpdateCheckCache('4.15.2');
-
-    const output = runSessionStart({ CLAUDE_PLUGIN_ROOT: join(fakeCacheBase, '4.15.2') });
-    JSON.parse(output);
-
-    // The fix's new lstatSync(...).isSymbolicLink() skip must not disturb the
-    // pre-existing symlink-dedup mechanism.
-    const symlinkStat = lstatSync(join(fakeCacheBase, '4.15.1'));
-    expect(symlinkStat.isSymbolicLink()).toBe(true);
-  });
-
-  it('a stray non-directory entry matching the version regex is safely ignored', () => {
-    createFakeVersionDir('4.15.2', '4.15.2');
-    // A stray file (not a directory) whose name happens to match the semver
-    // regex — existsSync/join(cacheBase, v, 'package.json') must fail closed.
-    writeFileSync(join(fakeCacheBase, '4.15.3'), 'not a directory');
-    writeUpdateCheckCache('4.15.2');
+    // Simulate the cache-cleanup pass having already replaced an old version
+    // dir with a symlink to 4.15.2. Named '4.99.9' — a name that SORTS HIGHER
+    // than the real 4.15.2 — rather than the more "natural" legacy name
+    // ('4.15.1'), specifically so that if the fix's lstatSync(...).isSymbolicLink()
+    // skip were ever deleted, the symlink would be picked up as a phantom
+    // "latest" version and corrupt the result. A lower-sorting symlink name
+    // would still resolve correctly even without the skip (semverCompare
+    // would prefer the real 4.15.2 either way), which would make this test
+    // pass regardless of whether the skip exists — an assertion that
+    // wouldn't actually guard the behavior it claims to.
+    symlinkSync('4.15.2', join(fakeCacheBase, '4.99.9'));
+    // latestVersion sits between the real 4.15.2 and the phantom 4.99.9, so
+    // the nag's presence/content (not just "no nag") pins down which version
+    // getPluginVersion() actually resolved to.
+    writeUpdateCheckCache('4.50.0');
 
     const output = runSessionStart({ CLAUDE_PLUGIN_ROOT: join(fakeCacheBase, '4.15.2') });
     const parsed = JSON.parse(output);
 
+    // Correct behavior: the '4.99.9' symlink is skipped, so the real 4.15.2
+    // is what's reported as current — and since 4.50.0 > 4.15.2, the nag
+    // correctly fires. If the lstatSync skip were removed, getLatestPluginCacheVersion()
+    // would instead return the phantom '4.99.9' (it sorts highest and its
+    // symlinked package.json still parses), getPluginVersion() would report
+    // '4.99.9' as current, and since 4.99.9 > 4.50.0 the nag would be
+    // suppressed entirely — silently hiding a real update behind a phantom
+    // version. Asserting on the nag's content (not just its absence) makes
+    // this test fail if the skip is deleted.
+    expect(parsed.systemMessage).toContain('[OMC UPDATE AVAILABLE]');
+    expect(parsed.systemMessage).toContain('current: v4.15.2');
+    expect(parsed.systemMessage).not.toContain('4.99.9');
+
+    const symlinkStat = lstatSync(join(fakeCacheBase, '4.99.9'));
+    expect(symlinkStat.isSymbolicLink()).toBe(true);
+  });
+
+  it('a stray non-directory entry matching the version regex is safely ignored', () => {
+    // Two real version dirs (not one) so that "handled per-item gracefully"
+    // and "whole scan silently aborted" produce observably different
+    // results: pluginRoot is pinned to the OLDER real dir, so if the scan
+    // aborted (falling back to null), getPluginVersion() would fall back to
+    // pluginRoot's own stale '4.15.1' and a nag would incorrectly fire.
+    createFakeVersionDir('4.15.1', '4.15.1');
+    createFakeVersionDir('4.15.2', '4.15.2');
+    // A stray file (not a directory) whose name happens to match the semver
+    // regex — existsSync/join(cacheBase, v, 'package.json') must fail closed
+    // for this one entry without aborting the rest of the scan.
+    writeFileSync(join(fakeCacheBase, '4.15.3'), 'not a directory');
+    writeUpdateCheckCache('4.15.2');
+
+    const output = runSessionStart({ CLAUDE_PLUGIN_ROOT: join(fakeCacheBase, '4.15.1') });
+    const parsed = JSON.parse(output);
+
+    // No nag: the scan correctly resolved to the real latest ('4.15.2'),
+    // which matches the cached latestVersion. A silently-aborted scan would
+    // have fallen back to pluginRoot's stale '4.15.1' and produced a
+    // (wrong) nag instead.
     expect(parsed.systemMessage).toBeUndefined();
   });
 
   it('a dangling symlink is safely skipped without crashing', () => {
+    // Same two-real-dirs setup as the stray-entry test above, for the same
+    // reason: distinguishes "this one bad entry was skipped" from "the whole
+    // scan silently aborted."
+    createFakeVersionDir('4.15.1', '4.15.1');
     createFakeVersionDir('4.15.2', '4.15.2');
     // Dangling symlink: points at a version dir that was never created.
-    symlinkSync('4.99.9', join(fakeCacheBase, '4.15.1'));
+    symlinkSync('4.99.9', join(fakeCacheBase, '4.15.3'));
     writeUpdateCheckCache('4.15.2');
 
-    const output = runSessionStart({ CLAUDE_PLUGIN_ROOT: join(fakeCacheBase, '4.15.2') });
+    const output = runSessionStart({ CLAUDE_PLUGIN_ROOT: join(fakeCacheBase, '4.15.1') });
     const parsed = JSON.parse(output);
 
     expect(parsed.systemMessage).toBeUndefined();
