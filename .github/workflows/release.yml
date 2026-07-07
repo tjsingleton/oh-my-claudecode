@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify tag matches package.json version
+        run: bash scripts/ci/check-release-tag-version.sh
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

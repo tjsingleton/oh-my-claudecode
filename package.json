@@ -65,7 +65,7 @@
     "sync-metadata:verify": "tsx scripts/sync-metadata.ts --verify",
     "sync-metadata:dry-run": "tsx scripts/sync-metadata.ts --dry-run",
     "release": "tsx scripts/release.ts",
-    "prepublishOnly": "npm run build && npm run compose-docs",
+    "prepublishOnly": "bash scripts/ci/check-release-tag-version.sh && npm run build && npm run compose-docs",
     "version": "bash scripts/sync-version.sh"
   },
   "dependencies": {

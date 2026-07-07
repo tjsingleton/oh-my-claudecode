@@ -562,7 +562,26 @@ function getLatestPluginCacheVersion() {
     if (!existsSync(cacheBase)) return null;
     const versions = readdirSync(cacheBase)
       .filter(v => /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(v))
-      .filter(v => readJsonFile(join(cacheBase, v, 'package.json'))?.version === v)
+      .filter(v => {
+        // Skip symlinked cache dirs. The cache-cleanup pass below replaces old
+        // version directories with symlinks pointing at the latest real
+        // version; the real version is already present under its own
+        // directory name, so counting a symlink under its old name would
+        // double-count/misreport it.
+        try {
+          if (lstatSync(join(cacheBase, v)).isSymbolicLink()) return false;
+        } catch {
+          return false;
+        }
+        // The directory name is the installer-assigned ground truth for
+        // "what was actually installed" — a published tarball's embedded
+        // package.json.version can be wrong (see version-drift bug). Require
+        // a parseable package.json to exist (proves this is a real,
+        // populated plugin cache dir, not an empty/corrupted stray
+        // directory), but do NOT reject the dir just because its embedded
+        // version disagrees with the dirname.
+        return readJsonFile(join(cacheBase, v, 'package.json')) !== null;
+      })
       .sort(semverCompare)
       .reverse();
     return versions[0] || null;
